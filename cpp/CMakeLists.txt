@@ -18,6 +18,7 @@ add_executable(river_solver_optimized
     src/mccfr.cpp
     src/subgame_config.cpp
     src/trainer.cpp
+    src/wasm_api.cpp
     src/main.cpp
 )
 

@@ -29,5 +29,10 @@ build/
 cpp/river_solver_optimized*
 cpp/build/
 
+# WebAssembly & static site build artifacts
+dist/
+web/wasm/
+.emscripten_cache/
+
 # OS files
 .DS_Store

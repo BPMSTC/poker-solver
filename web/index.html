@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="ascii" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>River Subgame Solver &mdash; Interactive WebAssembly GTO Solver</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-wrap">
+        <div class="brand-badge"><img src="./assets/suits/spade.png" alt="Spade" /></div>
+        <div>
+          <h1 class="brand-title">
+            River Subgame Solver
+            <span id="engine-pill" class="engine-pill">Loading WASM&hellip;</span>
+          </h1>
+          <p class="brand-sub">Pure C++17 solver running directly in your browser via WebAssembly &mdash; zero servers, zero database.</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <select id="scenario-select" class="hdr-select" title="Load a preconfigured study scenario">
+          <option value="">Scenarios&hellip;</option>
+        </select>
+        <label class="hdr-toggle" title="Toggle 4-color deck: Spades black, Hearts red, Diamonds blue, Clubs green.">
+          <input type="checkbox" id="four-color-toggle" />
+          4-Color Deck
+        </label>
+        <button id="btn-walkthrough" class="hdr-btn hdr-btn-amber" type="button">Walkthrough</button>
+        <a href="./guide/user_guide.html" target="_blank" rel="noopener" class="hdr-btn hdr-btn-green">Visual Guide (HTML)</a>
+        <button id="btn-guide-modal" class="hdr-btn hdr-btn-slate" type="button">? Theory &amp; Guide</button>
+      </div>
+    </header>
+
+    <div id="quickstart-strip" class="quickstart-strip">
+      <span>
+        <strong>Quick Start:</strong>
+        1. Pick 5 river cards &rarr;
+        2. Set pot, stack &amp; bet sizes &rarr;
+        3. Paint OOP/IP ranges (or keep full 100%) &rarr;
+        4. Click <strong>Solve Subgame</strong> &amp; inspect strategy
+      </span>
+      <button id="btn-dismiss-qs" class="link-btn" type="button">Dismiss</button>
+    </div>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <!-- Card 1: Board & Pot -->
+        <section id="card-board" class="card">
+          <h2 class="card-title">1. River Board &amp; Pot Setup</h2>
+          <p class="card-sub">Click any card on the felt to open the visual 52-card picker.</p>
+          <div id="board-felt" class="felt"></div>
+          <div class="row-2" style="margin-bottom:6px;">
+            <button id="btn-pick-cards" class="btn" type="button">Pick Cards&hellip;</button>
+            <button id="btn-random-board" class="btn" type="button">Random Board</button>
+          </div>
+          <div class="row-inline">
+            <span style="font-size:11.5px;color:var(--muted);">Text:</span>
+            <input id="board-input" type="text" value="Ks Th 7s 4d 2s" placeholder="Ks Th 7s 4d 2s" />
+          </div>
+          <div id="board-status" class="status-inline">Valid river board (Ks Th 7s 4d 2s)</div>
+
+          <div id="card-pot-stack" class="row-2">
+            <div>
+              <label class="field-label" for="pot-input" title="Total chips already in the pot before river action starts.">Starting Pot</label>
+              <input id="pot-input" type="number" min="1" value="1000" />
+            </div>
+            <div>
+              <label class="field-label" for="stack-input" title="Remaining chips each player has behind on the river.">Effective Stack</label>
+              <input id="stack-input" type="number" min="1" value="9500" />
+            </div>
+          </div>
+          <div id="pot-context" class="info-strip">SPR: 9.5x &bull; Max Pot: 20,000 chips</div>
+        </section>
+
+        <!-- Card 2: Betting Tree -->
+        <section id="card-bet-tree" class="card">
+          <h2 class="card-title">2. Betting Tree</h2>
+          <p class="card-sub">Pot-fraction bet sizes (0.5 = 50% pot, 1.0 = pot-sized bet).</p>
+          <input id="bet-sizes-input" type="text" value="0.5,1.0" title="Comma-separated pot fractions for river bets and raises." />
+          <div class="preset-row">
+            <button class="preset-btn" type="button" data-bets="0.33,0.75">33 / 75%</button>
+            <button class="preset-btn" type="button" data-bets="0.5,1.0">50 / 100%</button>
+            <button class="preset-btn" type="button" data-bets="0.33,0.67,1.25">33/67/125%</button>
+            <button class="preset-btn" type="button" data-bets="1.0">Pot Only</button>
+          </div>
+          <div id="bet-preview" class="info-strip">Opening bets: 500 (50%), 1,000 (100%), All-in 9,500 | SPR: 9.5x</div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="allin-toggle" checked />
+            Include all-in shove option
+          </label>
+          <button id="btn-adv-toggle" class="collapse-toggle" type="button">&#9656; Advanced bet sizing (by position &amp; action)</button>
+          <div id="adv-bets-panel" class="adv-panel hidden">
+            <div class="adv-row"><span>OOP first bet</span><input id="oop-first-bets" type="text" placeholder="inherit" title="Lead / donk bet sizes when OOP acts first." /></div>
+            <div class="adv-row"><span>IP first bet (vs chk)</span><input id="ip-first-bets" type="text" placeholder="inherit" title="Probe / bet sizes when IP acts after OOP checks." /></div>
+            <div class="adv-row"><span>OOP first raise</span><input id="oop-first-raises" type="text" placeholder="inherit" title="OOP check-raise sizes vs an IP bet." /></div>
+            <div class="adv-row"><span>IP first raise</span><input id="ip-first-raises" type="text" placeholder="inherit" title="IP raise sizes vs an OOP lead bet." /></div>
+            <div class="adv-row"><span>OOP next raise</span><input id="oop-next-raises" type="text" placeholder="inherit" title="OOP 3-bet+ re-raise sizes." /></div>
+            <div class="adv-row"><span>IP next raise</span><input id="ip-next-raises" type="text" placeholder="inherit" title="IP 3-bet+ re-raise sizes." /></div>
+            <div class="adv-note">
+              Blank fields inherit main Bet sizes. Raises are sized as a fraction of the pot <strong>AFTER calling</strong>, added on top of the call (e.g., vs 500 into 1,000, a 1.0 raise adds +2,000 = 2,500 total).
+            </div>
+          </div>
+        </section>
+
+        <!-- Card 3: Solver & Run Controls -->
+        <section id="card-solver" class="card">
+          <h2 class="card-title">3. Solver &amp; Run Controls</h2>
+          <p class="card-sub">CFR+ is recommended for fast, accurate river convergence.</p>
+          <div id="algo-grid" class="algo-grid"></div>
+          <div class="algo-desc">
+            <div class="algo-desc-head">
+              <span id="algo-desc-title">CFR+</span>
+              <span id="algo-desc-badge" class="badge-soft">Recommended</span>
+            </div>
+            <div id="algo-desc-body"></div>
+          </div>
+
+          <div class="row-2" style="margin-bottom:4px;">
+            <div>
+              <label class="field-label" for="iters-input" title="Leave blank to run until Target Exploitability is met.">Max Iterations</label>
+              <input id="iters-input" type="number" min="1" value="500" placeholder="auto" />
+            </div>
+            <div>
+              <label class="field-label" for="target-input" title="Optional early-stop target in % of pot (e.g., 0.25).">Target Exploit. (% pot)</label>
+              <input id="target-input" type="number" min="0.01" step="0.05" value="" placeholder="optional" />
+            </div>
+          </div>
+          <div class="adv-note" style="margin-bottom:8px;">Leave Max Iters blank to stop only on Target %, or set both to cap runtime.</div>
+
+          <div id="progress-wrap" class="progress-wrap">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+
+          <button id="btn-solve" class="btn btn-primary" type="button" disabled>Loading Solver&hellip;</button>
+          <div class="row-2" style="margin-top:8px;">
+            <button id="btn-load-json" class="btn" type="button">Load JSON</button>
+            <button id="btn-save-json" class="btn" type="button">Save JSON</button>
+          </div>
+          <input id="file-load-json" type="file" accept=".json,application/json" class="hidden" />
+        </section>
+      </aside>
+
+      <section class="studio">
+        <div class="tab-bar">
+          <button class="tab-btn active" type="button" data-tab="ranges">1. Player Ranges</button>
+          <button class="tab-btn" type="button" data-tab="solution">2. Solution Explorer</button>
+          <button class="tab-btn" type="button" data-tab="log">3. Solver Log</button>
+        </div>
+
+        <!-- Tab 1: Player Ranges -->
+        <div id="tab-ranges" class="tab-panel active">
+          <div class="subtab-bar">
+            <button class="subtab-btn active" type="button" data-player="0">Player 0 (OOP &mdash; Acts First)</button>
+            <button class="subtab-btn" type="button" data-player="1">Player 1 (IP &mdash; Acts Last)</button>
+          </div>
+          <div class="summary-bar">
+            <strong id="range-summary-text">Full Range: 100% Uniform</strong>
+            <span class="summary-hint">Click to toggle &bull; Drag to paint &bull; Double-click for suit combos &bull; Right-click to clear &bull; * = overrides</span>
+          </div>
+          <div class="preset-strip" id="range-preset-strip"></div>
+
+          <div class="matrix-layout">
+            <div class="matrix-box">
+              <div id="range-matrix" class="matrix-grid"></div>
+              <div class="matrix-legend">
+                <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                  <span class="leg-item"><span class="leg-swatch" style="background:#e2e8f0;"></span>Pairs (6)</span>
+                  <span class="leg-item"><span class="leg-swatch" style="background:#f1f5f9;"></span>Suited (4)</span>
+                  <span class="leg-item"><span class="leg-swatch" style="background:#f8fafc;"></span>Offsuit (12)</span>
+                  <span class="leg-item"><span class="leg-swatch" style="background:#10b981;"></span>Active Weight</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="inspector">
+              <h3 class="inspector-title">Selection &amp; Brush</h3>
+              <div id="range-sel-label" class="inspector-sub">Select any cell to inspect</div>
+              <div class="row-inline">
+                <span class="field-label" style="margin:0;white-space:nowrap;">Weight:</span>
+                <input id="range-weight-input" type="number" step="0.05" min="0" placeholder="blank = clear" />
+              </div>
+              <div class="row-inline">
+                <button id="btn-range-apply" class="btn btn-sm" style="flex:1;" type="button">Apply</button>
+                <button id="btn-range-clear-cell" class="btn btn-sm" style="flex:1;" type="button">Clear</button>
+                <button id="btn-range-edit-combos" class="btn btn-sm" style="flex:1;" type="button">Edit Combos</button>
+              </div>
+              <div class="brush-box">
+                <div class="row-inline">
+                  <span class="field-label" style="margin:0;white-space:nowrap;">Brush weight:</span>
+                  <input id="range-brush-input" type="number" step="0.05" min="0.05" value="1.0" />
+                </div>
+                <div class="swatch-grid">
+                  <button class="swatch-btn" type="button" data-brush="0.25" style="background:#d1fae5;color:#065f46;">25%</button>
+                  <button class="swatch-btn" type="button" data-brush="0.5" style="background:#6ee7b7;color:#064e3b;">50%</button>
+                  <button class="swatch-btn" type="button" data-brush="0.75" style="background:#34d399;color:#064e3b;">75%</button>
+                  <button class="swatch-btn" type="button" data-brush="1.0" style="background:#10b981;color:#ffffff;">100%</button>
+                </div>
+              </div>
+              <div class="row-inline" style="justify-content:space-between;">
+                <strong style="font-size:12px;">Suit Combos in Cell</strong>
+                <span id="range-overrides-count" style="font-size:11.5px;color:var(--muted);">Overrides: 0 combos</span>
+              </div>
+              <div id="range-combo-preview" class="combo-scroll">
+                <span style="font-size:12px;color:var(--muted);">Select a hand class in the 13x13 grid to view its visual suit combinations and board blockers.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Solution Explorer -->
+        <div id="tab-solution" class="tab-panel">
+          <div class="sol-ctx-strip">
+            <div id="sol-board-mini" class="felt-mini"></div>
+            <div style="flex:1;min-width:200px;">
+              <div id="sol-metrics" style="font-weight:700;font-size:13px;">No solution loaded yet. Click Solve Subgame to compute a strategy.</div>
+              <div id="sol-mix-summary" style="font-size:12px;color:var(--ink-2);margin-top:2px;"></div>
+            </div>
+          </div>
+
+          <div class="sol-nav-bar">
+            <button id="btn-sol-back" class="btn btn-sm" type="button" disabled>&larr; Back</button>
+            <span class="field-label" style="margin:0;">Decision Node:</span>
+            <select id="sol-node-select"></select>
+            <span id="sol-actor-badge" class="badge-soft">Player to act: &mdash;</span>
+          </div>
+
+          <div class="row-inline" style="flex-wrap:wrap;">
+            <span id="sol-situation" style="font-size:12px;color:var(--ink-2);font-weight:600;margin-right:6px;"></span>
+            <div id="sol-nav-pills" class="nav-pills"></div>
+          </div>
+
+          <div class="matrix-layout">
+            <div class="matrix-box">
+              <div id="sol-matrix" class="matrix-grid"></div>
+              <div class="matrix-legend">
+                <div style="display:flex;gap:12px;">
+                  <span class="leg-item"><span class="leg-swatch" style="background:var(--fold);border:none;"></span>Fold</span>
+                  <span class="leg-item"><span class="leg-swatch" style="background:var(--call);border:none;"></span>Check / Call</span>
+                  <span class="leg-item"><span class="leg-swatch" style="background:var(--raise);border:none;"></span>Bet / Raise</span>
+                </div>
+                <span>Height = Reach % &bull; Hover previews, click pins</span>
+              </div>
+            </div>
+
+            <div class="inspector">
+              <h3 id="sol-detail-title" class="inspector-title">Combo Strategy Inspector</h3>
+              <div id="sol-detail-sub" style="font-size:12px;color:var(--muted);">Run a solve to inspect exact card-combo frequencies.</div>
+              <div id="sol-detail-mix-bar" class="sol-mix-bar"></div>
+              <div id="sol-detail-rows" class="combo-scroll"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Solver Log -->
+        <div id="tab-log" class="tab-panel">
+          <div class="row-inline" style="justify-content:space-between;">
+            <h3 class="inspector-title">Solver Execution Log</h3>
+            <button id="btn-clear-log" class="btn btn-sm" type="button">Clear Log</button>
+          </div>
+          <pre id="solver-log" class="log-box"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer id="status-bar" class="status-bar">Loading WebAssembly solver engine&hellip;</footer>
+  </div>
+
+  <!-- 52-Card Picker Modal -->
+  <div id="modal-picker" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-hdr">
+        <div>
+          <h3>Pick 5 River Board Cards</h3>
+          <p id="picker-count">Selected 0 / 5 cards. Click cards below to toggle.</p>
+        </div>
+        <button class="hdr-btn hdr-btn-slate" type="button" data-close="modal-picker">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="picker-felt" class="felt" style="max-width:440px;margin:0 auto 12px;"></div>
+        <div id="picker-deck" class="deck-grid"></div>
+      </div>
+      <div class="modal-ftr">
+        <div class="row-inline">
+          <button id="btn-picker-random" class="btn" type="button">Random 5</button>
+          <button id="btn-picker-clear" class="btn" type="button">Clear</button>
+        </div>
+        <div class="row-inline">
+          <button class="btn" type="button" data-close="modal-picker">Cancel</button>
+          <button id="btn-picker-apply" class="btn btn-primary" style="width:auto;" type="button">Apply Board</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Suit Combo Overrides Modal -->
+  <div id="modal-combos" class="modal-backdrop">
+    <div class="modal" style="max-width:680px;">
+      <div class="modal-hdr">
+        <div>
+          <h3 id="combos-modal-title">Suit Combo Overrides</h3>
+          <p>Leave blank to inherit class weight. Dimmed cards are blocked by the river board.</p>
+        </div>
+        <button class="hdr-btn hdr-btn-slate" type="button" data-close="modal-combos">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="combos-override-grid" class="override-grid"></div>
+      </div>
+      <div class="modal-ftr">
+        <div class="row-inline">
+          <button id="btn-combos-apply" class="btn btn-primary" style="width:auto;" type="button">Apply</button>
+          <button id="btn-combos-clear" class="btn" type="button">Clear Overrides</button>
+          <button id="btn-combos-fill" class="btn" type="button">Fill From Cell</button>
+        </div>
+        <button class="btn" type="button" data-close="modal-combos">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-App Guide & GTO Theory Modal -->
+  <div id="modal-guide" class="modal-backdrop">
+    <div class="modal" style="max-width:820px;">
+      <div class="modal-hdr">
+        <div>
+          <h3>Workflow Guide &amp; Poker Theory Primer</h3>
+          <p>Plain-English explanations of ranges, blockers, raise math, exploitability, and CFR.</p>
+        </div>
+        <div class="row-inline">
+          <a href="./guide/user_guide.html" target="_blank" rel="noopener" class="hdr-btn hdr-btn-green">Open Visual HTML Manual</a>
+          <button class="hdr-btn hdr-btn-slate" type="button" data-close="modal-guide">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="subtab-bar" style="margin-bottom:10px;">
+          <button class="subtab-btn active" type="button" data-gtab="workflow">App Workflow Guide</button>
+          <button class="subtab-btn" type="button" data-gtab="theory">Poker &amp; GTO Theory Primer</button>
+        </div>
+        <div id="guide-workflow-content"></div>
+        <div id="guide-theory-content" class="hidden"></div>
+      </div>
+      <div class="modal-ftr">
+        <button id="btn-guide-start-wt" class="btn" type="button">Start Interactive Walkthrough</button>
+        <button class="btn" type="button" data-close="modal-guide">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Interactive Walkthrough Coach -->
+  <div id="wt-coach" class="wt-coach">
+    <div class="wt-hdr">
+      <h4 id="wt-title">Step 1 of 8</h4>
+      <span id="wt-progress">Progress: 1 / 8</span>
+    </div>
+    <div class="wt-body">
+      <div class="wt-box"><strong>What This Section Does</strong><span id="wt-what"></span></div>
+      <div class="wt-box theory"><strong>Poker &amp; Solver Theory</strong><span id="wt-theory"></span></div>
+      <div class="wt-box tip"><strong>Try It Yourself</strong><span id="wt-tip"></span></div>
+      <div class="row-inline">
+        <a href="./guide/user_guide.html" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Open Visual Guide</a>
+        <button id="btn-wt-demo" class="btn btn-sm" type="button">Load &amp; Solve Demo</button>
+      </div>
+    </div>
+    <div class="wt-ftr">
+      <button id="btn-wt-prev" class="btn btn-sm" type="button">&larr; Previous</button>
+      <div class="row-inline">
+        <button id="btn-wt-close" class="btn btn-sm" type="button">Close</button>
+        <button id="btn-wt-next" class="btn btn-sm btn-primary" style="width:auto;" type="button">Next &rarr;</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

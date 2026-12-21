@@ -31,6 +31,19 @@ cmake --build cpp/build -j
 ./cpp/build/river_solver_optimized --algo cfr+ --iters 2000
 ```
 
+## Web App (WebAssembly & GitHub Pages)
+
+The pure C++17 solver also compiles to WebAssembly so the full interactive app runs in any modern browser with zero backend server and zero database.
+
+Build and preview locally:
+
+```sh
+python scripts/build_site.py
+python -m http.server -d dist 8000
+```
+
+Then open `http://localhost:8000` (and `/guide/user_guide.html` for the illustrated manual). On GitHub, `.github/workflows/deploy-pages.yml` automatically builds the WASM module and deploys `dist/` to GitHub Pages on pushes to `main`.
+
 ## Subgame JSON Format
 
 GUI exports a JSON file that both C++ solvers can load with `--config`. Key fields:

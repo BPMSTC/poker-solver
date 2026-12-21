@@ -25,4 +25,5 @@ struct SubgameConfig {
     std::array<SubgamePlayerConfig, 2> players;
 };
 
+SubgameConfig parse_subgame_config_json(const std::string &content);
 SubgameConfig load_subgame_config(const std::string &path);

@@ -362,12 +362,7 @@ std::vector<double> read_optional_number_array(const JsonValue &root, const std:
 }
 }  // namespace
 
-SubgameConfig load_subgame_config(const std::string &path) {
-    std::ifstream in(path);
-    if (!in) {
-        throw std::runtime_error("Failed to open config: " + path);
-    }
-    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+SubgameConfig parse_subgame_config_json(const std::string &content) {
     JsonParser parser(content);
     JsonValue root = parser.parse();
     if (root.type != JsonValue::Type::Object) {
@@ -392,4 +387,13 @@ SubgameConfig load_subgame_config(const std::string &path) {
     config.max_raises = read_int_field(root, "max_raises", config.max_raises);
     parse_players(root, config);
     return config;
+}
+
+SubgameConfig load_subgame_config(const std::string &path) {
+    std::ifstream in(path);
+    if (!in) {
+        throw std::runtime_error("Failed to open config: " + path);
+    }
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return parse_subgame_config_json(content);
 }
