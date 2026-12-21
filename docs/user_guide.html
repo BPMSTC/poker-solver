@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="ascii" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>River Subgame Solver &mdash; Visual User Guide &amp; Theory Manual</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --subtle: #f8fafc;
+      --border: #cbd5e1;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --header: #0f172a;
+      --felt: #14532d;
+      --accent: #059669;
+      --accent-soft: #d1fae5;
+      --accent-ink: #065f46;
+      --info-bg: #eff6ff;
+      --info-border: #93c5fd;
+      --info-ink: #1e3a8a;
+      --warn-bg: #fef3c7;
+      --warn-border: #fbbf24;
+      --warn-ink: #78350f;
+      --fold: #3b82f6;
+      --call: #22c55e;
+      --raise: #ef4444;
+      --sidebar-w: 270px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: var(--sidebar-w);
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--header);
+      color: #e2e8f0;
+      padding: 20px 16px 32px;
+      border-right: 1px solid #1e293b;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: #f8fafc;
+      padding: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .brand-icon img {
+      width: 22px;
+      height: 22px;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      margin: 0;
+      color: #f8fafc;
+      line-height: 1.2;
+    }
+
+    .brand span {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .nav-group {
+      margin: 14px 0 6px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    .sidebar a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 13px;
+      margin-bottom: 2px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .sidebar a:hover {
+      background: #1e293b;
+      color: #ffffff;
+    }
+
+    .content {
+      margin-left: var(--sidebar-w);
+      max-width: 1040px;
+      padding: 28px 36px 80px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #14532d 100%);
+      color: #f8fafc;
+      padding: 32px;
+      border-radius: 16px;
+      margin-bottom: 26px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+    }
+
+    .hero h2 {
+      margin: 0 0 8px;
+      font-size: 28px;
+    }
+
+    .hero p {
+      margin: 0 0 18px;
+      color: #e2e8f0;
+      max-width: 720px;
+      font-size: 15px;
+    }
+
+    .felt-strip {
+      display: inline-flex;
+      gap: 8px;
+      background: rgba(20, 83, 45, 0.78);
+      border: 2px solid #22c55e;
+      padding: 10px 14px;
+      border-radius: 12px;
+      align-items: center;
+    }
+
+    .felt-strip img {
+      width: 58px;
+      height: auto;
+      border-radius: 6px;
+    }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 22px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    section h2 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .step-badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    h3 {
+      margin: 18px 0 6px;
+      font-size: 16px;
+      color: var(--ink);
+    }
+
+    p, li {
+      color: var(--ink-2);
+      font-size: 14.5px;
+    }
+
+    code {
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 13px;
+    }
+
+    .diagram {
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 14px 0 6px;
+      background: #fff;
+    }
+
+    .caption {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 14px;
+      text-align: center;
+    }
+
+    .callout {
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 14px 0;
+      font-size: 14px;
+      border-left: 4px solid;
+    }
+
+    .callout-theory {
+      background: var(--info-bg);
+      border-color: var(--info-border);
+      color: var(--info-ink);
+    }
+
+    .callout-tip {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .callout-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-ink);
+    }
+
+    .callout strong {
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 12px 0;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 12px 0;
+    }
+
+    .mini-card {
+      background: var(--subtle);
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .mini-card h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .suit-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      margin: 12px 0;
+    }
+
+    .suit-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .suit-pill img {
+      width: 20px;
+      height: 20px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--subtle);
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .calc-box {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin: 16px 0;
+    }
+
+    .calc-controls {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .calc-controls label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-2);
+      margin-bottom: 4px;
+    }
+
+    .calc-controls input {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    .calc-results {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .stat .lbl {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .stat .val {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--ink);
+      margin-top: 2px;
+    }
+
+    .mode-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .mode-btn {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink-2);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .mode-panel {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 14px;
+    }
+
+    .card-pair {
+      display: inline-flex;
+      gap: 6px;
+      vertical-align: middle;
+    }
+
+    .card-pair img {
+      width: 50px;
+      height: auto;
+      border-radius: 5px;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      margin-right: 5px;
+      vertical-align: -1px;
+    }
+
+    @media (max-width: 960px) {
+      .sidebar {
+        position: static;
+        width: 100%;
+        height: auto;
+      }
+      .content {
+        margin-left: 0;
+        padding: 18px;
+      }
+      .grid-2, .grid-3, .calc-controls, .calc-results {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="sidebar">
+    <div class="brand">
+      <div class="brand-icon"><img src="./images/spade.png" alt="Spade" /></div>
+      <div>
+        <h1>River Subgame Solver</h1>
+        <span>Visual Manual &amp; GTO Guide</span>
+      </div>
+    </div>
+
+    <div class="nav-group">Getting Started</div>
+    <a href="#overview">App Layout Map</a>
+    <a href="#workflow">4-Step Quick Workflow</a>
+
+    <div class="nav-group">Poker &amp; GTO Theory</div>
+    <a href="#theory-basics">River Subgames &amp; Position</a>
+    <a href="#theory-gto">GTO, Mixing &amp; Indifference</a>
+    <a href="#theory-combos">Ranges, Weights &amp; Blockers</a>
+
+    <div class="nav-group">Using Every Control</div>
+    <a href="#board-setup">1. River Board &amp; 4-Color Deck</a>
+    <a href="#pot-stack">2. Pot, Stack &amp; SPR</a>
+    <a href="#betting-tree">3. Betting Tree &amp; Advanced Sizing</a>
+    <a href="#bet-calc">Interactive Raise &amp; Pot-Odds Calc</a>
+    <a href="#ranges">4. 13x13 Player Ranges</a>
+    <a href="#solver">5. Solver &amp; Run Controls</a>
+    <a href="#solution">6. Solution Explorer &amp; Log</a>
+    <a href="#json-format">Saved JSON &amp; CLI Tips</a>
+  </nav>
+
+  <main class="content">
+    <div class="hero">
+      <h2>River Subgame Solver &mdash; Visual User Guide</h2>
+      <p>
+        Learn both <strong>how to operate every control in the app</strong> and the
+        <strong>poker game theory behind it</strong> &mdash; no prior solver experience required.
+      </p>
+      <div class="felt-strip">
+        <img src="./images/card_Ks.png" alt="King of Spades" />
+        <img src="./images/card_Th.png" alt="Ten of Hearts" />
+        <img src="./images/card_7s.png" alt="Seven of Spades" />
+        <img src="./images/card_4d.png" alt="Four of Diamonds" />
+        <img src="./images/card_2s.png" alt="Two of Spades" />
+      </div>
+    </div>
+
+    <section id="overview">
+      <h2><span class="step-badge">Overview</span> Complete App Layout Map</h2>
+      <p>
+        The application splits cleanly into a <strong>configuration sidebar</strong> on the left
+        (where you define the poker spot and run settings) and a <strong>3-tab studio</strong> on
+        the right (where you paint ranges, explore solved strategies, and read solver logs).
+      </p>
+      <img class="diagram" src="./images/app_layout_map.png" alt="Annotated map of River Subgame Solver window" />
+      <div class="caption">Every numbered badge corresponds to the sections detailed below.</div>
+      <div class="grid-2">
+        <div class="mini-card">
+          <h4>1 &bull; Header, Menu Bar &amp; Walkthrough</h4>
+          <p>Toggle <strong>4-Color Deck</strong>, open the interactive <strong>Walkthrough</strong> coach, switch between <strong>Scenarios</strong>, or open this visual HTML manual anytime.</p>
+        </div>
+        <div class="mini-card">
+          <h4>2 &amp; 3 &bull; River Board, Pot &amp; Stack</h4>
+          <p>Pick the 5 final community cards on the green felt, enter starting pot &amp; effective stack, and monitor live SPR (Stack-to-Pot Ratio).</p>
+        </div>
+        <div class="mini-card">
+          <h4>4 &amp; 5 &bull; Betting Tree &amp; Run Controls</h4>
+          <p>Choose pot-fraction bet sizes, customize all 6 <strong>Advanced Bet Sizing</strong> spots, pick a CFR algorithm, set iterations or exploitability target, and click <strong>Solve Subgame</strong>.</p>
+        </div>
+        <div class="mini-card">
+          <h4>6, 7 &amp; 8 &bull; Ranges, Explorer &amp; Inspector</h4>
+          <p>Paint OOP/IP ranges on the 13x13 matrix, step down decision nodes with clickable action pills, and inspect exact 2-card visual suit combos.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflow">
+      <h2><span class="step-badge">Quick Start</span> 4-Step Workflow</h2>
+      <div class="grid-2">
+        <div class="mini-card">
+          <h4>Step 1 &mdash; Pick 5 River Cards</h4>
+          <p>Click any card on the green felt to open the visual 52-card picker, click <strong>Random Board</strong>, or type shorthand like <code>Ks Th 7s 4d 2s</code>.</p>
+        </div>
+        <div class="mini-card">
+          <h4>Step 2 &mdash; Set Pot, Stack &amp; Bet Sizes</h4>
+          <p>Enter chips already in the pot and chips remaining behind. Use preset bet buttons like <code>50 / 100%</code> for fast exploration.</p>
+        </div>
+        <div class="mini-card">
+          <h4>Step 3 &mdash; Define OOP &amp; IP Ranges</h4>
+          <p>Leave a range empty to assume <strong>100% Uniform</strong> (all unblocked hands), or click presets like <code>Top 15%</code> / <code>Pocket Pairs</code> and drag to paint.</p>
+        </div>
+        <div class="mini-card">
+          <h4>Step 4 &mdash; Solve &amp; Explore</h4>
+          <p>Click <strong>Solve Subgame</strong>. The app runs the optimized C++ solver and automatically jumps to <strong>2. Solution Explorer</strong> when done.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="theory-basics">
+      <h2><span class="step-badge">Theory</span> River Subgames &amp; Position (OOP vs. IP)</h2>
+      <p>
+        In No-Limit Texas Hold&rsquo;em there are four betting rounds: <strong>Preflop</strong> (2 private hole cards),
+        <strong>Flop</strong> (3 community cards), <strong>Turn</strong> (4th card), and <strong>River</strong> (5th and final card).
+      </p>
+      <p>
+        A <strong>river subgame</strong> freezes play at the very start of the river. Because all 5 community cards
+        are already dealt, <strong>no more random cards can arrive</strong> &mdash; every hand has a fixed showdown rank.
+        That lets a solver calculate mathematically optimal betting frequencies directly from the starting pot,
+        remaining stack, and each player&rsquo;s range.
+      </p>
+      <div class="grid-2">
+        <div class="mini-card">
+          <h4>Player 0 &mdash; OOP (Out of Position)</h4>
+          <p>Acts <strong>first</strong> on the river. Must choose whether to check or lead out with a bet before knowing what IP will do. Because acting first is a disadvantage, OOP checks many strong hands to protect their checking range from bluffs.</p>
+        </div>
+        <div class="mini-card">
+          <h4>Player 1 &mdash; IP (In Position)</h4>
+          <p>Acts <strong>second</strong>. Sees OOP&rsquo;s action first, can check back medium-strength hands for a free showdown, and controls the final pot size. This positional edge allows IP to bluff and value-bet more aggressively after a check.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="theory-gto">
+      <h2><span class="step-badge">Theory</span> GTO, Nash Equilibrium, Mixing &amp; Indifference</h2>
+      <p>
+        <strong>GTO (Game Theory Optimal)</strong> refers to a <strong>Nash Equilibrium</strong>: a pair of strategies
+        (one for OOP, one for IP) where <em>neither player can improve their average winnings by changing strategy alone</em>,
+        even if the opponent sees their exact blueprint.
+      </p>
+      <ul>
+        <li><strong>Value Bets:</strong> Strong hands that want worse hands to call.</li>
+        <li><strong>Bluffs:</strong> Weak hands that cannot win at showdown, trying to force better hands to fold.</li>
+        <li><strong>Bluff-Catchers:</strong> Medium hands that beat the opponent&rsquo;s bluffs but lose to value bets.</li>
+        <li><strong>Indifference:</strong> At equilibrium, the bettor picks the exact bluff-to-value ratio so the opponent&rsquo;s bluff-catchers break even between calling and folding.</li>
+        <li><strong>Mixed Strategies:</strong> That is why a cell might say <em>Check 62% / Bet 38%</em>. Randomizing keeps your range balanced so sharp opponents cannot deduce your hand from your action.</li>
+      </ul>
+      <div class="callout callout-theory">
+        <strong>Core Formula: Bluff-to-Value Ratio &amp; MDF</strong>
+        When betting <code>B</code> chips into pot <code>P</code>:<br />
+        &bull; Caller&rsquo;s <strong>Pot Odds</strong> = <code>B / (P + 2B)</code> of the final pot (e.g., betting <code>1,000</code> into <code>1,000</code> requires <code>33.3%</code> equity).<br />
+        &bull; Optimal <strong>Bluff %</strong> of the bettor&rsquo;s betting range = <code>B / (P + 2B)</code> (33.3% bluffs, 66.7% value for a pot-sized bet).<br />
+        &bull; <strong>MDF (Minimum Defense Frequency)</strong> = <code>P / (P + B)</code> &mdash; how often the defender must continue against pure bluffs (<code>50%</code> vs a pot bet; <code>66.7%</code> vs a half-pot bet).
+      </div>
+    </section>
+
+    <section id="theory-combos">
+      <h2><span class="step-badge">Theory</span> Ranges, Combinatorics, Weights &amp; Blockers</h2>
+      <p>
+        In Hold&rsquo;em there are <code>C(52, 2) = 1,326</code> possible two-card starting hands.
+        Once 5 community cards are placed on the river, only 47 cards remain in the deck &mdash;
+        leaving <code>C(47, 2) = 1,081</code> valid opponent combinations.
+      </p>
+      <img class="diagram" src="./images/hand_matrix_guide.png" alt="Anatomy of the 13x13 hand range matrix" />
+      <div class="caption">Diagonal cells hold 6 combos, upper-right suited cells hold 4, and lower-left offsuit cells hold 12.</div>
+
+      <h3>Why Exact Suits Matter: Card Removal (Blockers)</h3>
+      <p>
+        Because every card only exists once in the deck, the cards in <em>your</em> hand physically prevent
+        the opponent from holding those same cards:
+      </p>
+      <div class="mini-card">
+        <p style="margin:0 0 8px;"><strong>Example on a 3-spade river</strong> (<span class="card-pair"><img src="./images/card_Ks.png" alt="Ks" /><img src="./images/card_Ts.png" alt="Ts" /><img src="./images/card_7s.png" alt="7s" /></span>):</p>
+        <p style="margin:0;">
+          If you hold the <strong>Ace of Spades</strong> (<img src="./images/card_As.png" alt="As" style="width:32px;vertical-align:middle;" />),
+          it is <em>mathematically impossible</em> for your opponent to hold the nut flush (<code>As Xs</code>).
+          Therefore, your offsuit Ace-high with <code>As</code> is a far better bluff than the exact same rank combination with <code>Ah</code> or <code>Ad</code>.
+        </p>
+      </div>
+    </section>
+
+    <section id="board-setup">
+      <h2><span class="step-badge">Step 1</span> River Board, Visual Picker &amp; 4-Color Deck</h2>
+      <p>
+        Click any card on the green felt (or the <strong>Pick Cards...</strong> button) to open the 52-card
+        picker grid. Click cards to toggle selection up to 5 cards, use <strong>Random 5</strong> for study drills,
+        or type shorthand directly (ranks <code>2-9, T, J, Q, K, A</code> + suits <code>s, h, d, c</code>).
+      </p>
+      <div class="suit-row">
+        <span class="suit-pill"><img src="./images/spade.png" alt="Spade" /> Spades (s)</span>
+        <span class="suit-pill"><img src="./images/heart.png" alt="Heart" /> Hearts (h)</span>
+        <span class="suit-pill"><img src="./images/diamond.png" alt="Diamond" /> Diamonds (d) &mdash; 2-Color</span>
+        <span class="suit-pill"><img src="./images/diamond_4c.png" alt="Blue Diamond" /> Diamonds (d) &mdash; 4-Color</span>
+        <span class="suit-pill"><img src="./images/club_4c.png" alt="Green Club" /> Clubs (c) &mdash; 4-Color</span>
+      </div>
+      <div class="callout callout-tip">
+        <strong>Pro Tip: Use 4-Color Deck</strong>
+        Toggle <strong>4-Color Deck</strong> in the top-right header bar to make diamonds blue and clubs green.
+        Every board card, picker card, combo preview, and suit icon updates instantly, making flush textures effortless to scan.
+      </div>
+    </section>
+
+    <section id="pot-stack">
+      <h2><span class="step-badge">Step 2</span> Starting Pot, Effective Stack &amp; SPR</h2>
+      <p>
+        <strong>Starting Pot</strong> is the total chips already contributed on preflop, flop, and turn.
+        <strong>Effective Stack</strong> is the remaining chips each player has behind on the river
+        (always the smaller of the two players&rsquo; stacks).
+      </p>
+      <p>
+        The app automatically computes <strong>SPR (Stack-to-Pot Ratio)</strong> = <code>Effective Stack / Starting Pot</code>:
+      </p>
+      <div class="grid-3">
+        <div class="mini-card">
+          <h4>Low SPR (&lt; 2x)</h4>
+          <p>Very shallow behind. One big bet often puts stacks all-in. Top pair and strong two-pair play comfortably for stacks.</p>
+        </div>
+        <div class="mini-card">
+          <h4>Medium SPR (2x &ndash; 5x)</h4>
+          <p>Standard single-raised or 3-bet river. Leaves room for a bet plus a raise or check-raise shove.</p>
+        </div>
+        <div class="mini-card">
+          <h4>Deep SPR (&gt; 5x)</h4>
+          <p>Multiple raises are possible. Nutted hands (flushes, straights, full houses) gain huge leverage over one-pair hands.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="betting-tree">
+      <h2><span class="step-badge">Step 3</span> Betting Tree &amp; All 6 Advanced Bet Sizing Controls</h2>
+      <p>
+        The main <strong>Bet sizes</strong> field defines allowed bet and raise sizes as fractions of the pot:
+        <code>0.33</code> = 33% pot, <code>0.5</code> = 50% pot, <code>1.0</code> = 100% pot, <code>1.5</code> = 150% overbet.
+        Checking <strong>Include all-in shove option</strong> guarantees players can always go all-in for their remaining stack.
+      </p>
+      <img class="diagram" src="./images/betting_tree_flow.png" alt="River betting tree flowchart and raise math" />
+      <div class="caption">Every branch in the tree maps 1-for-1 to the 6 optional override fields under Advanced bet sizing.</div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Advanced Sizing Field</th>
+            <th>When It Triggers</th>
+            <th>Plain-English Poker Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>OOP first bet</code></td>
+            <td>Start of river, Player 0 acts first</td>
+            <td>Lead / Donk Bet</td>
+          </tr>
+          <tr>
+            <td><code>IP first bet (vs chk)</code></td>
+            <td>OOP checked, Player 1 acts</td>
+            <td>Probe / In-Position Bet</td>
+          </tr>
+          <tr>
+            <td><code>OOP first raise</code></td>
+            <td>OOP checked, IP bet, OOP faces bet</td>
+            <td>Check-Raise (XR)</td>
+          </tr>
+          <tr>
+            <td><code>IP first raise</code></td>
+            <td>OOP led first, IP faces bet</td>
+            <td>Raise vs Lead</td>
+          </tr>
+          <tr>
+            <td><code>OOP next raise</code></td>
+            <td>After a prior raise, OOP faces a raise</td>
+            <td>OOP 3-Bet / 4-Bet+</td>
+          </tr>
+          <tr>
+            <td><code>IP next raise</code></td>
+            <td>After a prior raise, IP faces a raise</td>
+            <td>IP 3-Bet / 4-Bet+</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-warn">
+        <strong>How Pot-Fraction Raise Math Works (Important!)</strong>
+        Raises are sized off the <strong>pot AFTER calling</strong>, and the raise amount is added <em>on top</em> of the call.
+        When facing a <code>500</code> bet into a <code>1,000</code> pot, calling puts <code>500</code> in to make <code>2,000</code>.
+        So a <code>1.0</code> (100% pot) raise adds <code>+2,000</code> extra &mdash; committing <code>2,500</code> total chips!
+        Both the Python reference solver and the C++ solver now honor all 6 advanced sizing fields identically.
+      </div>
+    </section>
+
+    <section id="bet-calc">
+      <h2><span class="step-badge">Interactive</span> Bet, Raise, SPR &amp; Pot-Odds Calculator</h2>
+      <p>Experiment with starting pot, effective stack, and pot fractions below to see the exact chip amounts the solver builds into its betting tree.</p>
+      <div class="calc-box">
+        <div class="calc-controls">
+          <div>
+            <label for="c-pot">Starting Pot (chips)</label>
+            <input id="c-pot" type="number" min="1" value="1000" oninput="updateCalc()" />
+          </div>
+          <div>
+            <label for="c-stack">Effective Stack (chips)</label>
+            <input id="c-stack" type="number" min="1" value="9500" oninput="updateCalc()" />
+          </div>
+          <div>
+            <label for="c-bet">Opening Bet Fraction</label>
+            <input id="c-bet" type="number" min="0.05" step="0.05" value="0.5" oninput="updateCalc()" />
+          </div>
+          <div>
+            <label for="c-raise">Raise Fraction (after call)</label>
+            <input id="c-raise" type="number" min="0.1" step="0.1" value="1.0" oninput="updateCalc()" />
+          </div>
+        </div>
+        <div class="calc-results">
+          <div class="stat"><div class="lbl">SPR (Stack / Pot)</div><div class="val" id="out-spr">9.5x</div></div>
+          <div class="stat"><div class="lbl">Opening Bet</div><div class="val" id="out-bet">500</div></div>
+          <div class="stat"><div class="lbl">Pot Odds vs Bet</div><div class="val" id="out-odds">25.0%</div></div>
+          <div class="stat"><div class="lbl">MDF vs Bet</div><div class="val" id="out-mdf">66.7%</div></div>
+          <div class="stat"><div class="lbl">Pot After Call</div><div class="val" id="out-pac">2,000</div></div>
+          <div class="stat"><div class="lbl">Total Raise Commitment</div><div class="val" id="out-raise">2,500</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ranges">
+      <h2><span class="step-badge">Step 4</span> 13x13 Player Ranges, Presets &amp; Suit Overrides</h2>
+      <ul>
+        <li><strong>Empty Range = 100% Uniform:</strong> If no cells are painted, the player enters the river with <em>every</em> unblocked combo (1,081 hands). The summary bar always makes this explicit.</li>
+        <li><strong>Click &amp; Drag Painting:</strong> Choose a brush weight (<code>25%</code>, <code>50%</code>, <code>75%</code>, <code>100%</code>) and drag across cells. A weight of <code>0.5</code> means that hand arrives half as often as a <code>1.0</code> hand.</li>
+        <li><strong>One-Click Presets:</strong> Load <code>Top 15%</code>, <code>Top 30%</code>, <code>Top 50%</code>, <code>Pocket Pairs</code>, or <code>Broadways</code> instantly.</li>
+        <li><strong>Suit-Combo Overrides (<code>*</code>):</strong> Double-click any cell (or click <strong>Edit Combos</strong>) to paint exact individual suit pairs (dimmed cards are blocked by the river board).</li>
+      </ul>
+    </section>
+
+    <section id="solver">
+      <h2><span class="step-badge">Step 5</span> Solver Algorithms &amp; Run Controls</h2>
+      <p>
+        <strong>Counterfactual Regret Minimization (CFR)</strong> simulates millions of self-play hand matchups simultaneously,
+        tracking &ldquo;regret&rdquo; for actions not taken and gradually shifting frequencies toward unexploitable Nash Equilibrium.
+      </p>
+      <img class="diagram" src="./images/algorithm_convergence.png" alt="Illustrative convergence speed chart for CFR algorithms" />
+      <div class="caption">Exploitability (% of pot) measures how much a perfect nemesis could win above equilibrium. Target 0.25%&ndash;0.5% for study.</div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Algorithm</th>
+            <th>Best For</th>
+            <th>How It Works</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>CFR+</strong></td>
+            <td>Default choice</td>
+            <td>Floors negative regrets to 0 and weights later iterations linearly. Fast, stable, smooth.</td>
+          </tr>
+          <tr>
+            <td><strong>Discounted CFR (DCFR)</strong></td>
+            <td>Large / deep trees</td>
+            <td>Decays early regrets (<code>alpha=1.5, beta=0, gamma=2</code>) to converge quickly on big bet trees.</td>
+          </tr>
+          <tr>
+            <td><strong>Linear CFR</strong></td>
+            <td>Balanced medium trees</td>
+            <td>Iteration <code>t</code> gets linear weight <code>t</code> without flooring negative regrets.</td>
+          </tr>
+          <tr>
+            <td><strong>CFR (Vanilla)</strong></td>
+            <td>Textbook baseline</td>
+            <td>Equal weights for every iteration. Slower; useful for research comparisons.</td>
+          </tr>
+          <tr>
+            <td><strong>Monte Carlo CFR (MCCFR)</strong></td>
+            <td>Low-memory sampling</td>
+            <td>Randomly samples one hand matchup &amp; opponent action per iteration. Noisier; needs far more iterations.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Interactive Run-Control Mode Explorer</h3>
+      <div class="calc-box">
+        <div class="mode-tabs">
+          <button class="mode-btn active" onclick="selectMode('fixed', this)">Fixed Iterations</button>
+          <button class="mode-btn" onclick="selectMode('target', this)">Target Exploitability Only</button>
+          <button class="mode-btn" onclick="selectMode('both', this)">Both Set (Capped Early-Stop)</button>
+        </div>
+        <div class="mode-panel" id="mode-panel">
+          <strong>Settings:</strong> Max Iterations = <code>500</code>, Target Exploitability = <em>blank</em>.<br />
+          <strong>Behavior:</strong> Runs all 500 iterations, evaluates exploitability once at the end, and opens the Solution Explorer. Best when you already know how long a tree takes.
+        </div>
+      </div>
+    </section>
+
+    <section id="solution">
+      <h2><span class="step-badge">Step 6</span> Solution Explorer, Breadcrumbs &amp; Solver Log</h2>
+      <p>
+        Once solving completes, the app switches to <strong>2. Solution Explorer</strong>. Navigate the betting tree
+        using the readable dropdown (e.g., <code>OOP Check &rarr; IP Bet 500 | OOP facing 500 (Pot: 1,500)</code>),
+        step backward with <strong>&larr; Back</strong>, or click colored <strong>next-action jump pills</strong>.
+      </p>
+      <img class="diagram" src="./images/solution_cell_anatomy.png" alt="Anatomy of a solved cell and blocker comparison" />
+      <div class="caption">
+        <span class="legend-dot" style="background:var(--fold);"></span>Fold &nbsp;&nbsp;
+        <span class="legend-dot" style="background:var(--call);"></span>Check / Call &nbsp;&nbsp;
+        <span class="legend-dot" style="background:var(--raise);"></span>Bet / Raise &nbsp;&nbsp;
+        &bull; Hover previews suit combos; click pins a cell (yellow outline) so you can scroll freely.
+      </div>
+      <div class="callout callout-tip">
+        <strong>Reading the Solver Log Tab</strong>
+        Open <strong>3. Solver Log</strong> to see exact tree size (<code>internal</code> vs <code>terminal</code> nodes),
+        checkpoint exploitability in chips and <code>% of pot</code>, elapsed seconds, and whether your target was met.
+        If a tree has thousands of internal nodes, remove extra bet/raise sizes to speed up solves dramatically.
+      </div>
+    </section>
+
+    <section id="json-format">
+      <h2><span class="step-badge">Reference</span> Saved JSON Configs &amp; Command-Line Use</h2>
+      <p>
+        Use <strong>File &rarr; Save Config (JSON)</strong> to store your board, pot, stack, bet sizes,
+        all 6 advanced sizing arrays, and both players&rsquo; ranges. You can reload them in the GUI or run them
+        directly from PowerShell using the C++ binary:
+      </p>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:14px;border-radius:10px;overflow-x:auto;font-size:13px;">.\cpp\build\river_solver_optimized.exe --config path\to\subgame.json --algo cfr+ --iters 1000</pre>
+      <p style="font-size:13px;color:var(--muted);">
+        Need a quick guided demo inside the app? Choose <strong>Walkthrough &rarr; Load &amp; Solve Guided Demo Spot</strong>
+        from the top menu bar.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    function fmt(num) {
+      return Math.round(num).toLocaleString("en-US");
+    }
+
+    function updateCalc() {
+      var pot = Math.max(1, parseFloat(document.getElementById("c-pot").value) || 1000);
+      var stack = Math.max(1, parseFloat(document.getElementById("c-stack").value) || 9500);
+      var betFrac = Math.max(0.01, parseFloat(document.getElementById("c-bet").value) || 0.5);
+      var raiseFrac = Math.max(0.05, parseFloat(document.getElementById("c-raise").value) || 1.0);
+
+      var spr = stack / pot;
+      var bet = Math.min(Math.round(pot * betFrac), stack);
+      var potAfterBet = pot + bet;
+      var potOdds = (bet / (potAfterBet + bet)) * 100.0;
+      var mdf = (pot / potAfterBet) * 100.0;
+      var potAfterCall = potAfterBet + bet;
+      var raiseExtra = Math.round(potAfterCall * raiseFrac);
+      var totalRaiseCommit = Math.min(bet + raiseExtra, stack);
+
+      document.getElementById("out-spr").textContent = spr.toFixed(1) + "x";
+      document.getElementById("out-bet").textContent = fmt(bet) + (bet >= stack ? " (All-in)" : "");
+      document.getElementById("out-odds").textContent = potOdds.toFixed(1) + "%";
+      document.getElementById("out-mdf").textContent = mdf.toFixed(1) + "%";
+      document.getElementById("out-pac").textContent = fmt(potAfterCall);
+      document.getElementById("out-raise").textContent = fmt(totalRaiseCommit) + (totalRaiseCommit >= stack ? " (All-in)" : "");
+    }
+
+    function selectMode(mode, btn) {
+      var buttons = document.querySelectorAll(".mode-btn");
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].classList.remove("active");
+      }
+      btn.classList.add("active");
+      var panel = document.getElementById("mode-panel");
+      if (mode === "fixed") {
+        panel.innerHTML = "<strong>Settings:</strong> Max Iterations = <code>500</code>, Target Exploitability = <em>blank</em>.<br /><strong>Behavior:</strong> Runs all 500 iterations, evaluates exploitability once at the end, and opens the Solution Explorer. Best when you already know how long a tree takes.";
+      } else if (mode === "target") {
+        panel.innerHTML = "<strong>Settings:</strong> Max Iterations = <em>blank</em>, Target Exploitability = <code>0.25</code>.<br /><strong>Behavior:</strong> Automatically checks exploitability at doubling checkpoints (5, 10, 20, 40, 80, 160, 320, ...) and stops the moment exploitability drops to &le; 0.25% of pot.";
+      } else {
+        panel.innerHTML = "<strong>Settings:</strong> Max Iterations = <code>1000</code>, Target Exploitability = <code>0.25</code>.<br /><strong>Behavior:</strong> Checks doubling checkpoints up to 1,000 iterations and stops early if 0.25% of pot is hit first &mdash; preventing runaway solves on giant trees.";
+      }
+    }
+
+    updateCalc();
+  </script>
+</body>
+</html>
