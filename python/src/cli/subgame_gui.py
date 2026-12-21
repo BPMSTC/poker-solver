@@ -458,11 +458,13 @@ class SubgameGUI:
         self._highlighted_widget: tk.Widget | None = None
         self._highlighted_prev: Tuple[str, int] | None = None
         self.sidebar_canvas: tk.Canvas | None = None
+        self._scrollable_canvases: List[tk.Canvas] = []
 
         self._configure_theme()
         self._build_menubar()
         self._build_layout()
         self._bind_live_traces()
+        self.root.bind_all("<MouseWheel>", self._on_global_mousewheel, add="+")
         self._refresh_board_visuals()
         self._refresh_pot_context()
         self._refresh_bet_preview()
@@ -470,6 +472,34 @@ class SubgameGUI:
         self._refresh_algo_description()
         self._refresh_range_summary(0)
         self._refresh_range_summary(1)
+
+    def _on_global_mousewheel(self, event: tk.Event) -> None:
+        if not getattr(event, "delta", 0):
+            return
+        try:
+            widget = self.root.winfo_containing(event.x_root, event.y_root)
+        except tk.TclError:
+            return
+        if widget is None:
+            return
+        # Let native tk.Text widgets (Theory & Guide, Walkthrough, Solver Log) scroll themselves.
+        cur: tk.Misc | None = widget
+        while cur is not None:
+            if isinstance(cur, tk.Text):
+                return
+            if isinstance(cur, tk.Canvas) and cur in self._scrollable_canvases:
+                try:
+                    top_frac, bot_frac = cur.yview()
+                    if top_frac <= 0.0 and bot_frac >= 1.0:
+                        return
+                    steps = int(-1 * (event.delta / 120))
+                    if steps == 0:
+                        steps = -1 if event.delta > 0 else 1
+                    cur.yview_scroll(steps, "units")
+                except tk.TclError:
+                    pass
+                return
+            cur = cur.master
 
     def _px(self, value: float) -> int:
         return max(1, int(round(value * self.ui_scale)))
@@ -899,16 +929,10 @@ class SubgameGUI:
         canvas.bind("<Configure>", on_canvas_configure)
         canvas.configure(yscrollcommand=scrollbar.set)
 
-        def on_mousewheel(event: tk.Event) -> None:
-            if canvas.winfo_exists():
-                canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-
-        canvas.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", on_mousewheel))
-        canvas.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
-
         canvas.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
         self.sidebar_canvas = canvas
+        self._scrollable_canvases.append(canvas)
 
         self._build_board_and_pot_card(inner)
         self._build_tree_card(inner)
@@ -1740,6 +1764,7 @@ class SubgameGUI:
         preview_canvas.configure(yscrollcommand=preview_scroll.set)
         preview_canvas.grid(row=0, column=0, sticky="nsew")
         preview_scroll.grid(row=0, column=1, sticky="ns")
+        self._scrollable_canvases.append(preview_canvas)
         self.range_preview_frames[player] = preview_inner
 
         tk.Label(
@@ -1992,6 +2017,7 @@ class SubgameGUI:
         d_scroll.grid(row=0, column=1, sticky="ns")
 
         self.solution_detail_canvas = d_canvas
+        self._scrollable_canvases.append(d_canvas)
         self.solution_detail_rows_frame = d_inner
 
     def _build_log_tab(self, parent: ttk.Frame) -> None:
@@ -2483,17 +2509,21 @@ class SubgameGUI:
         top = tk.Toplevel(self.root)
         top.title("Interactive Walkthrough \u2014 River Subgame Solver")
         top.configure(bg=self.colors["bg"])
-        w = self._px(490)
-        h = self._px(430)
-        px = max(0, self.root.winfo_rootx() + self.root.winfo_width() - w - self._px(24))
-        py = max(0, self.root.winfo_rooty() + self._px(120))
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        w = min(self._px(510), max(self._px(380), screen_w - self._px(40)))
+        h = min(self._px(460), max(self._px(340), screen_h - self._px(100)))
+        px = max(0, min(screen_w - w - self._px(16), self.root.winfo_rootx() + self.root.winfo_width() - w - self._px(24)))
+        py = max(self._px(20), min(screen_h - h - self._px(70), self.root.winfo_rooty() + self._px(100)))
         top.geometry(f"{w}x{h}+{px}+{py}")
+        top.minsize(min(self._px(380), screen_w - 40), min(self._px(320), screen_h - 80))
         top.transient(self.root)
         top.protocol("WM_DELETE_WINDOW", self._close_walkthrough)
         self.walkthrough_window = top
 
+        # Pack fixed header & bottom action bars FIRST so they never clip when resized.
         hdr = tk.Frame(top, bg=self.colors["header"], padx=self._px(14), pady=self._px(10))
-        hdr.pack(fill="x")
+        hdr.pack(side="top", fill="x")
         title_var = tk.StringVar()
         tk.Label(
             hdr,
@@ -2513,41 +2543,8 @@ class SubgameGUI:
             anchor="w",
         ).pack(anchor="w")
 
-        content = tk.Frame(top, bg=self.colors["bg"], padx=self._px(12), pady=self._px(10))
-        content.pack(fill="both", expand=True)
-
-        def make_section(parent_f: tk.Frame, label_txt: str, bg: str, bd: str, fg_title: str) -> tk.StringVar:
-            box = tk.Frame(parent_f, bg=bg, highlightbackground=bd, highlightthickness=1, padx=self._px(10), pady=self._px(7))
-            box.pack(fill="x", pady=(0, self._px(7)))
-            tk.Label(box, text=label_txt, bg=bg, fg=fg_title, font=self.font_small_bold, anchor="w").pack(anchor="w")
-            var = tk.StringVar()
-            tk.Label(
-                box,
-                textvariable=var,
-                bg=bg,
-                fg=self.colors["ink_secondary"],
-                font=self.font_small,
-                justify="left",
-                wraplength=self._px(430),
-                anchor="w",
-            ).pack(anchor="w", pady=(self._px(2), 0))
-            return var
-
-        what_var = make_section(content, "What This Section Does", self.colors["card"], self.colors["card_border"], self.colors["ink"])
-        theory_var = make_section(content, "Poker & Solver Theory", self.colors["info_bg"], self.colors["info_border"], self.colors["info_ink"])
-        tip_var = make_section(content, "Try It Yourself", self.colors["accent_soft"], self.colors["accent_border"], self.colors["accent_dark"])
-
-        extras = tk.Frame(top, bg=self.colors["bg"], padx=self._px(12))
-        extras.pack(fill="x")
-        ttk.Button(extras, text="Open Full HTML Visual Guide", style="Small.TButton", command=self._open_html_guide).pack(
-            side="left", padx=(0, self._px(6))
-        )
-        ttk.Button(extras, text="Load & Solve Demo Spot", style="Small.TButton", command=self._run_guided_demo).pack(
-            side="left"
-        )
-
         footer = tk.Frame(top, bg=self.colors["bg"], padx=self._px(12), pady=self._px(10))
-        footer.pack(fill="x")
+        footer.pack(side="bottom", fill="x")
         prev_btn = ttk.Button(footer, text="\u2190 Previous")
         prev_btn.pack(side="left")
         ttk.Button(footer, text="Close Tour", command=self._close_walkthrough).pack(side="right", padx=(self._px(6), 0))
@@ -2565,15 +2562,91 @@ class SubgameGUI:
         )
         next_btn.pack(side="right")
 
+        extras = tk.Frame(top, bg=self.colors["bg"], padx=self._px(12))
+        extras.pack(side="bottom", fill="x", pady=(0, self._px(4)))
+        ttk.Button(extras, text="Open Full HTML Visual Guide", style="Small.TButton", command=self._open_html_guide).pack(
+            side="left", padx=(0, self._px(6))
+        )
+        ttk.Button(extras, text="Load & Solve Demo Spot", style="Small.TButton", command=self._run_guided_demo).pack(
+            side="left"
+        )
+
+        # Scrollable read-only Text area for step content so nothing ever clips horizontally or vertically.
+        content = tk.Frame(top, bg=self.colors["bg"], padx=self._px(12), pady=self._px(8))
+        content.pack(side="top", fill="both", expand=True)
+        content.rowconfigure(0, weight=1)
+        content.columnconfigure(0, weight=1)
+
+        body_text = tk.Text(
+            content,
+            width=20,
+            height=6,
+            wrap="word",
+            bg=self.colors["card"],
+            fg=self.colors["ink_secondary"],
+            font=self.font_body,
+            padx=self._px(12),
+            pady=self._px(10),
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=self.colors["card_border"],
+            cursor="arrow",
+            borderwidth=0,
+        )
+        body_scroll = ttk.Scrollbar(content, orient="vertical", command=body_text.yview)
+        body_text.configure(yscrollcommand=body_scroll.set)
+        body_text.grid(row=0, column=0, sticky="nsew")
+        body_scroll.grid(row=0, column=1, sticky="ns")
+
+        body_text.tag_configure(
+            "wt_hdr_what",
+            font=self.font_label,
+            foreground=self.colors["ink"],
+            spacing1=self._px(2),
+            spacing3=self._px(2),
+        )
+        body_text.tag_configure(
+            "wt_hdr_theory",
+            font=self.font_label,
+            foreground=self.colors["info_ink"],
+            spacing1=self._px(10),
+            spacing3=self._px(2),
+        )
+        body_text.tag_configure(
+            "wt_hdr_tip",
+            font=self.font_label,
+            foreground=self.colors["accent_dark"],
+            spacing1=self._px(10),
+            spacing3=self._px(2),
+        )
+        body_text.tag_configure(
+            "wt_body",
+            font=self.font_body,
+            foreground=self.colors["ink_secondary"],
+            spacing2=self._px(2),
+            spacing3=self._px(4),
+            rmargin=self._px(10),
+        )
+        body_text.configure(state="disabled")
+
         def render_step() -> None:
             step = WALKTHROUGH_STEPS[self.walkthrough_index]
             title_var.set(step["title"])
             filled = self.walkthrough_index + 1
             total = len(WALKTHROUGH_STEPS)
             progress_var.set(f"Progress: {filled} / {total} steps completed")
-            what_var.set(step["what_it_does"])
-            theory_var.set(step["theory_note"])
-            tip_var.set(step["try_tip"])
+
+            body_text.configure(state="normal")
+            body_text.delete("1.0", tk.END)
+            body_text.insert("end", "What This Section Does\n", ("wt_hdr_what",))
+            body_text.insert("end", step["what_it_does"] + "\n", ("wt_body",))
+            body_text.insert("end", "Poker & Solver Theory\n", ("wt_hdr_theory",))
+            body_text.insert("end", step["theory_note"] + "\n", ("wt_body",))
+            body_text.insert("end", "Try It Yourself\n", ("wt_hdr_tip",))
+            body_text.insert("end", step["try_tip"] + "\n\n", ("wt_body",))
+            body_text.yview_moveto(0.0)
+            body_text.configure(state="disabled")
+
             prev_btn.configure(state="normal" if self.walkthrough_index > 0 else "disabled")
             next_btn.configure(text="Finish Tour" if filled == total else "Next \u2192")
             self._apply_walkthrough_highlight(step["target"])
@@ -2598,11 +2671,19 @@ class SubgameGUI:
         top = tk.Toplevel(self.root)
         top.title("River Subgame Solver \u2014 Workflow Guide & GTO Theory")
         top.configure(bg=self.colors["bg"])
-        top.geometry(f"{self._px(760)}x{self._px(660)}")
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        w = min(self._px(800), max(self._px(520), int(screen_w * 0.86)))
+        h = min(self._px(640), max(self._px(420), int(screen_h * 0.80)))
+        px = max(0, (screen_w - w) // 2)
+        py = max(self._px(24), min(screen_h - h - self._px(70), (screen_h - h) // 4))
+        top.geometry(f"{w}x{h}+{px}+{py}")
+        top.minsize(min(self._px(520), screen_w - 40), min(self._px(380), screen_h - 80))
         top.transient(self.root)
 
+        # Pack fixed header and footer FIRST so the notebook never crowds them off-screen.
         header = tk.Frame(top, bg=self.colors["header"], padx=self._px(16), pady=self._px(12))
-        header.pack(fill="x")
+        header.pack(side="top", fill="x")
         header.columnconfigure(0, weight=1)
         title_box = tk.Frame(header, bg=self.colors["header"])
         title_box.grid(row=0, column=0, sticky="w")
@@ -2634,99 +2715,113 @@ class SubgameGUI:
             cursor="hand2",
         ).grid(row=0, column=1, sticky="e")
 
+        footer = tk.Frame(top, bg=self.colors["bg"], padx=self._px(12), pady=self._px(8))
+        footer.pack(side="bottom", fill="x")
+        ttk.Button(
+            footer,
+            text="Start Interactive Walkthrough",
+            command=lambda: (top.destroy(), self._start_walkthrough()),
+        ).pack(side="left")
+        ttk.Button(footer, text="Close", command=top.destroy).pack(side="right")
+
         nb = ttk.Notebook(top)
-        nb.pack(fill="both", expand=True, padx=self._px(12), pady=self._px(10))
+        nb.pack(side="top", fill="both", expand=True, padx=self._px(12), pady=(self._px(10), self._px(4)))
 
         def build_scroll_tab(tab_title: str, sections: List[Tuple[str, str]], include_suits: bool = False) -> ttk.Frame:
             tab = ttk.Frame(nb, style="App.TFrame")
             nb.add(tab, text=f"  {tab_title}  ")
             tab.rowconfigure(0, weight=1)
             tab.columnconfigure(0, weight=1)
-            canvas = tk.Canvas(tab, bg=self.colors["bg"], highlightthickness=0, bd=0)
-            scroll = ttk.Scrollbar(tab, orient="vertical", command=canvas.yview)
-            inner = tk.Frame(canvas, bg=self.colors["bg"], padx=self._px(4), pady=self._px(6))
-            inner.columnconfigure(0, weight=1)
-            win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
-            inner.bind("<Configure>", lambda _e, c=canvas: c.configure(scrollregion=c.bbox("all")))
-            canvas.bind("<Configure>", lambda e, c=canvas, wid=win_id: c.itemconfigure(wid, width=e.width))
-            canvas.configure(yscrollcommand=scroll.set)
-            canvas.grid(row=0, column=0, sticky="nsew")
+
+            text_widget = tk.Text(
+                tab,
+                width=20,
+                height=6,
+                wrap="word",
+                bg=self.colors["card"],
+                fg=self.colors["ink_secondary"],
+                font=self.font_body,
+                padx=self._px(18),
+                pady=self._px(14),
+                relief="flat",
+                borderwidth=0,
+                highlightthickness=1,
+                highlightbackground=self.colors["card_border"],
+                cursor="arrow",
+            )
+            scroll = ttk.Scrollbar(tab, orient="vertical", command=text_widget.yview)
+            text_widget.configure(yscrollcommand=scroll.set)
+            text_widget.grid(row=0, column=0, sticky="nsew")
             scroll.grid(row=0, column=1, sticky="ns")
 
-            row_cursor = 0
-            if include_suits:
-                suit_card = tk.Frame(
-                    inner,
-                    bg=self.colors["card"],
-                    highlightbackground=self.colors["card_border"],
-                    highlightthickness=1,
-                    padx=self._px(12),
-                    pady=self._px(8),
-                )
-                suit_card.grid(row=row_cursor, column=0, sticky="ew", pady=(0, self._px(8)))
-                row_cursor += 1
-                tk.Label(
-                    suit_card,
-                    text="Card Suits (Toggle 4-Color Deck in Header)",
-                    bg=self.colors["card"],
-                    fg=self.colors["ink"],
-                    font=self.font_card_title,
-                ).pack(anchor="w", pady=(0, self._px(6)))
-                suit_row = tk.Frame(suit_card, bg=self.colors["card"])
-                suit_row.pack(anchor="w")
-                for s_code in SUITS:
-                    icon = self.card_assets.suit_icon(s_code, self._px(20))
-                    tk.Label(suit_row, image=icon, bg=self.colors["card"]).pack(side="left", padx=(0, self._px(4)))
-                    tk.Label(
-                        suit_row,
-                        text=f"{SUIT_LABELS[s_code]} ({s_code})",
-                        bg=self.colors["card"],
-                        fg=suit_color(s_code, four_color=self.four_color.get()),
-                        font=self.font_label,
-                    ).pack(side="left", padx=(0, self._px(14)))
+            text_widget.tag_configure(
+                "guide_suit_hdr",
+                font=self.font_card_title,
+                foreground=self.colors["ink"],
+                background=self.colors["subtle_bg"],
+                spacing1=self._px(4),
+                spacing3=self._px(6),
+                rmargin=self._px(10),
+            )
+            text_widget.tag_configure(
+                "sec_title",
+                font=self.font_card_title,
+                foreground=self.colors["accent_dark"],
+                background=self.colors["subtle_bg"],
+                spacing1=self._px(10),
+                spacing3=self._px(5),
+                rmargin=self._px(10),
+            )
+            text_widget.tag_configure(
+                "sec_body",
+                font=self.font_body,
+                foreground=self.colors["ink_secondary"],
+                spacing2=self._px(3),
+                spacing3=self._px(6),
+                lmargin1=self._px(6),
+                lmargin2=self._px(14),
+                rmargin=self._px(10),
+            )
+            text_widget.tag_configure(
+                "sec_spacer",
+                font=self.font_small,
+                spacing1=self._px(2),
+                spacing3=self._px(4),
+            )
 
-            for sec_title, sec_body in sections:
-                card = tk.Frame(
-                    inner,
-                    bg=self.colors["card"],
-                    highlightbackground=self.colors["card_border"],
-                    highlightthickness=1,
-                    padx=self._px(12),
-                    pady=self._px(10),
-                )
-                card.grid(row=row_cursor, column=0, sticky="ew", pady=(0, self._px(8)))
-                row_cursor += 1
-                tk.Label(
-                    card,
-                    text=sec_title,
-                    bg=self.colors["card"],
-                    fg=self.colors["accent_dark"],
-                    font=self.font_card_title,
-                    anchor="w",
-                ).pack(anchor="w", pady=(0, self._px(4)))
-                tk.Label(
-                    card,
-                    text=sec_body,
-                    bg=self.colors["card"],
-                    fg=self.colors["ink_secondary"],
-                    font=self.font_body,
-                    justify="left",
-                    wraplength=self._px(660),
-                    anchor="w",
-                ).pack(anchor="w")
+            # Retain PhotoImage references on the widget so Tkinter never garbage-collects them.
+            embedded_images: List[tk.PhotoImage] = []
+            if include_suits:
+                text_widget.insert("end", "Card Suits (Toggle 4-Color Deck in Header)\n", ("guide_suit_hdr",))
+                for s_code in SUITS:
+                    icon = self.card_assets.suit_icon(s_code, self._px(18))
+                    embedded_images.append(icon)
+                    text_widget.image_create("end", image=icon, padx=self._px(2))
+                    tag_name = f"guide_suit_lbl_{s_code}"
+                    text_widget.tag_configure(
+                        tag_name,
+                        font=self.font_label,
+                        foreground=suit_color(s_code, four_color=self.four_color.get()),
+                    )
+                    text_widget.insert("end", f" {SUIT_LABELS[s_code]} ({s_code})    ", (tag_name,))
+                text_widget.insert("end", "\n\n", ("sec_spacer",))
+            text_widget._images = embedded_images  # type: ignore[attr-defined]
+
+            for idx, (sec_title, sec_body) in enumerate(sections):
+                if idx > 0:
+                    text_widget.insert("end", "\n", ("sec_spacer",))
+                text_widget.insert("end", sec_title + "\n", ("sec_title",))
+                text_widget.insert("end", sec_body + "\n", ("sec_body",))
+
+            # Trailing breathing room so the final line always clears the bottom border cleanly.
+            text_widget.insert("end", "\n\n", ("sec_body",))
+            text_widget.configure(state="disabled")
             return tab
 
         build_scroll_tab("App Workflow Guide", QUICK_GUIDE_SECTIONS, include_suits=True)
         build_scroll_tab("Poker & GTO Theory Primer", THEORY_PRIMER_SECTIONS, include_suits=False)
         if 0 <= initial_tab <= 1:
             nb.select(initial_tab)
-
-        footer = tk.Frame(top, bg=self.colors["bg"], padx=self._px(12), pady=self._px(8))
-        footer.pack(fill="x")
-        ttk.Button(footer, text="Start Interactive Walkthrough", command=lambda: (top.destroy(), self._start_walkthrough())).pack(
-            side="left"
-        )
-        ttk.Button(footer, text="Close", command=top.destroy).pack(side="right")
 
     # ------------------------------------------------------------------
     # Algorithm buttons

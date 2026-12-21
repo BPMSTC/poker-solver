@@ -330,3 +330,71 @@ def test_subgame_gui_lifecycle_and_serialization() -> None:
         assert len(default_payload["players"][0]["weights"]) == 1081
     finally:
         root.destroy()
+
+
+def test_guide_and_walkthrough_scroll_to_bottom_without_clipping() -> None:
+    import tkinter as tk
+    from tkinter import ttk
+
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    root.withdraw()
+    try:
+        gui = SubgameGUI(root)
+
+        # Open Theory & Guide dialog and verify both tabs use scrollable tk.Text widgets
+        gui._open_guide_dialog(initial_tab=1)
+        root.update_idletasks()
+        guide_tops = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+        assert len(guide_tops) == 1
+        guide_top = guide_tops[0]
+        guide_top.update_idletasks()
+        nb = [w for w in guide_top.winfo_children() if isinstance(w, ttk.Notebook)][0]
+        assert len(nb.tabs()) == 2
+
+        for tab_idx, expected_sections in ((0, ["1. How a River Subgame Works", "5. Exploring the Solved Strategy"]), (1, [THEORY_PRIMER_SECTIONS[0][0], THEORY_PRIMER_SECTIONS[-1][0]])):
+            nb.select(tab_idx)
+            guide_top.update_idletasks()
+            tab_w = nb.nametowidget(nb.tabs()[tab_idx])
+            txt = [w for w in tab_w.winfo_children() if isinstance(w, tk.Text)][0]
+            assert txt.cget("wrap") == "word"
+            content = txt.get("1.0", "end")
+            for heading in expected_sections:
+                assert heading in content
+            txt.yview_moveto(1.0)
+            guide_top.update_idletasks()
+            assert txt.yview()[1] == pytest.approx(1.0)
+
+        # Confirm Workflow Guide tab embedded all 4 suit PNG images inline
+        tab0 = nb.nametowidget(nb.tabs()[0])
+        txt0 = [w for w in tab0.winfo_children() if isinstance(w, tk.Text)][0]
+        assert len(txt0._images) == 4  # type: ignore[attr-defined]
+        guide_top.destroy()
+
+        # Verify Walkthrough uses scrollable word-wrapped tk.Text and renders step 5 cleanly
+        gui._start_walkthrough(start_index=4)
+        root.update_idletasks()
+        wt = gui.walkthrough_window
+        assert wt is not None
+        texts = []
+        stack = list(wt.winfo_children())
+        while stack:
+            node = stack.pop()
+            if isinstance(node, tk.Text):
+                texts.append(node)
+            stack.extend(node.winfo_children())
+        assert len(texts) == 1
+        wt_txt = texts[0]
+        assert wt_txt.cget("wrap") == "word"
+        wt_body = wt_txt.get("1.0", "end")
+        assert WALKTHROUGH_STEPS[4]["theory_note"][:40] in wt_body
+        assert WALKTHROUGH_STEPS[4]["try_tip"][:40] in wt_body
+        wt_txt.yview_moveto(1.0)
+        root.update_idletasks()
+        assert wt_txt.yview()[1] == pytest.approx(1.0)
+        gui._close_walkthrough()
+    finally:
+        root.destroy()
