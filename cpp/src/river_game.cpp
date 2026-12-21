@@ -32,6 +32,12 @@ std::vector<Action> legal_actions(const State &state,
                                   int base_pot,
                                   int stack,
                                   const std::vector<double> &bet_sizes,
+                                  const std::vector<double> &oop_first_bets,
+                                  const std::vector<double> &ip_first_bets,
+                                  const std::vector<double> &oop_first_raises,
+                                  const std::vector<double> &ip_first_raises,
+                                  const std::vector<double> &oop_next_raises,
+                                  const std::vector<double> &ip_next_raises,
                                   bool include_all_in,
                                   int max_raises) {
     if (is_terminal(state)) {
@@ -48,9 +54,15 @@ std::vector<Action> legal_actions(const State &state,
     if (to_call == 0) {
         // No bet to call: check or bet sizing options.
         actions.push_back({'c', 0});
+        const std::vector<double> *sizes = &bet_sizes;
+        if (state.checks == 0 && player == 0) {
+            sizes = &oop_first_bets;
+        } else if (state.checks == 1 && player == 1) {
+            sizes = &ip_first_bets;
+        }
         std::vector<int> amounts;
-        amounts.reserve(bet_sizes.size() + 1);
-        for (double size : bet_sizes) {
+        amounts.reserve(sizes->size() + 1);
+        for (double size : *sizes) {
             int bet_amount = static_cast<int>(std::round(pot * size));
             if (bet_amount <= 0) {
                 continue;
@@ -77,10 +89,17 @@ std::vector<Action> legal_actions(const State &state,
         return actions;
     }
 
+    const std::vector<double> *sizes = &bet_sizes;
+    if (state.raises == 1) {
+        sizes = (player == 0) ? &oop_first_raises : &ip_first_raises;
+    } else if (state.raises > 1) {
+        sizes = (player == 0) ? &oop_next_raises : &ip_next_raises;
+    }
+
     int pot_after_call = pot + to_call;
     std::vector<int> amounts;
-    amounts.reserve(bet_sizes.size() + 1);
-    for (double size : bet_sizes) {
+    amounts.reserve(sizes->size() + 1);
+    for (double size : *sizes) {
         // Raise amount is sized off pot-after-call and is the extra beyond the call.
         int raise_amount = static_cast<int>(std::round(pot_after_call * size));
         if (raise_amount <= 0) {
@@ -192,6 +211,12 @@ RiverGame::RiverGame(const RiverConfig &config) {
     stack = config.stack;
     board_cards = config.board_cards;
     bet_sizes = config.bet_sizes;
+    oop_first_bets = config.oop_first_bets.empty() ? bet_sizes : config.oop_first_bets;
+    ip_first_bets = config.ip_first_bets.empty() ? bet_sizes : config.ip_first_bets;
+    oop_first_raises = config.oop_first_raises.empty() ? bet_sizes : config.oop_first_raises;
+    ip_first_raises = config.ip_first_raises.empty() ? bet_sizes : config.ip_first_raises;
+    oop_next_raises = config.oop_next_raises.empty() ? bet_sizes : config.oop_next_raises;
+    ip_next_raises = config.ip_next_raises.empty() ? bet_sizes : config.ip_next_raises;
     include_all_in = config.include_all_in;
     max_raises = config.max_raises;
 
@@ -281,7 +306,18 @@ Tree RiverGame::build_tree() const {
             continue;
         }
 
-        auto actions = legal_actions(state, base_pot, stack, bet_sizes, include_all_in, max_raises);
+        auto actions = legal_actions(state,
+                                     base_pot,
+                                     stack,
+                                     bet_sizes,
+                                     oop_first_bets,
+                                     ip_first_bets,
+                                     oop_first_raises,
+                                     ip_first_raises,
+                                     oop_next_raises,
+                                     ip_next_raises,
+                                     include_all_in,
+                                     max_raises);
         tree.nodes[index].action_count = static_cast<int>(actions.size());
         tree.nodes[index].next.assign(actions.size(), -1);
         max_actions = std::max(max_actions, tree.nodes[index].action_count);

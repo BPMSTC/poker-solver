@@ -382,6 +382,12 @@ SubgameConfig load_subgame_config(const std::string &path) {
     if (config.bet_sizes.empty()) {
         config.bet_sizes = {0.5, 1.0};
     }
+    config.oop_first_bets = read_optional_number_array(root, "oop_first_bets");
+    config.ip_first_bets = read_optional_number_array(root, "ip_first_bets");
+    config.oop_first_raises = read_optional_number_array(root, "oop_first_raises");
+    config.ip_first_raises = read_optional_number_array(root, "ip_first_raises");
+    config.oop_next_raises = read_optional_number_array(root, "oop_next_raises");
+    config.ip_next_raises = read_optional_number_array(root, "ip_next_raises");
     config.include_all_in = read_bool_field(root, "include_all_in", config.include_all_in);
     config.max_raises = read_int_field(root, "max_raises", config.max_raises);
     parse_players(root, config);
